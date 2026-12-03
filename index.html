@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A1800 Webcoder</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 960px; padding: 1rem; line-height: 1.5; }
+    .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    @media (max-width: 700px) { .panels { grid-template-columns: 1fr; } }
+    section { border: 1px solid #999; border-radius: 8px; padding: 1rem; }
+    label { display: block; font-weight: 600; margin-bottom: 0.25rem; }
+    input, button, a { margin: 0.5rem 0; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 1rem; margin: 0.5rem 0; }
+    dt { font-weight: 600; }
+    dd { margin: 0; }
+    #status { border: 1px solid #999; border-radius: 8px; padding: 1rem; margin-top: 1rem; }
+    footer { margin-top: 1rem; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>A1800 Webcoder</h1>
+    <p>Encode and decode John-K&rsquo;s A1800 audio, in the browser.</p>
+    <p>Files stay on your device. Nothing is uploaded.</p>
+  </header>
+
+  <main>
+    <div class="panels">
+      <section aria-labelledby="encode-heading">
+        <h2 id="encode-heading">Encode: WAV to A18</h2>
+
+        <label for="wav-input">Choose a WAV file</label>
+        <input type="file" id="wav-input" accept=".wav,audio/wav">
+
+        <h3>File details</h3>
+        <dl>
+          <dt>Name</dt><dd id="wav-name">&mdash;</dd>
+          <dt>Size</dt><dd id="wav-size">&mdash;</dd>
+          <dt>Sample rate</dt><dd id="wav-sample-rate">&mdash;</dd>
+          <dt>Channels</dt><dd id="wav-channels">&mdash;</dd>
+          <dt>Bit depth</dt><dd id="wav-bit-depth">&mdash;</dd>
+          <dt>Duration</dt><dd id="wav-duration">&mdash;</dd>
+        </dl>
+
+        <p>Expects a 16 kHz mono 16-bit WAV.</p>
+        <p id="wav-validation" role="alert"></p>
+
+        <p>Bitrate: <output id="encode-bitrate">16 kbps</output> (fixed)</p>
+
+        <button type="button" id="encode-button" disabled>Encode to .a18</button>
+
+        <h3>Encoded output</h3>
+        <dl>
+          <dt>File name</dt><dd id="a18-output-name">&mdash;</dd>
+          <dt>Size</dt><dd id="a18-output-size">&mdash;</dd>
+          <dt>Frame count</dt><dd id="a18-output-frames">&mdash;</dd>
+        </dl>
+        <a id="a18-download" href="#" download>Download .a18</a>
+        <br>
+        <button type="button" id="roundtrip-button" disabled>Send this .a18 to decode</button>
+      </section>
+
+      <section aria-labelledby="decode-heading">
+        <h2 id="decode-heading">Decode: A18 to WAV</h2>
+
+        <label for="a18-input">Choose an A18 file</label>
+        <input type="file" id="a18-input" accept=".a18">
+
+        <h3>File details</h3>
+        <dl>
+          <dt>Name</dt><dd id="a18-name">&mdash;</dd>
+          <dt>Size</dt><dd id="a18-size">&mdash;</dd>
+          <dt>Header byte count</dt><dd id="a18-header-bytes">&mdash;</dd>
+          <dt>Bitrate</dt><dd id="a18-bitrate">&mdash;</dd>
+          <dt>Frame count</dt><dd id="a18-frames">&mdash;</dd>
+          <dt>Estimated duration</dt><dd id="a18-duration">&mdash;</dd>
+        </dl>
+        <p>Estimated duration is frame count &times; 20 ms.</p>
+
+        <button type="button" id="decode-button" disabled>Decode to .wav</button>
+
+        <h3>Decoded output</h3>
+        <dl>
+          <dt>File name</dt><dd id="wav-output-name">&mdash;</dd>
+          <dt>Size</dt><dd id="wav-output-size">&mdash;</dd>
+          <dt>Duration</dt><dd id="wav-output-duration">&mdash;</dd>
+        </dl>
+        <audio id="decoded-audio" controls></audio>
+        <br>
+        <a id="wav-download" href="#" download>Download .wav</a>
+      </section>
+    </div>
+
+    <section aria-labelledby="roundtrip-heading">
+      <h2 id="roundtrip-heading">Roundtrip comparison</h2>
+      <p>Original WAV versus the WAV decoded back from the encoded .a18.</p>
+
+      <h3>Original WAV</h3>
+      <audio id="comparison-original-audio" controls></audio>
+      <dl>
+        <dt>File name</dt><dd id="comparison-original-name">&mdash;</dd>
+        <dt>Size</dt><dd id="comparison-original-size">&mdash;</dd>
+      </dl>
+
+      <h3>Decoded WAV</h3>
+      <audio id="comparison-decoded-audio" controls></audio>
+      <dl>
+        <dt>File name</dt><dd id="comparison-decoded-name">&mdash;</dd>
+        <dt>Size</dt><dd id="comparison-decoded-size">&mdash;</dd>
+      </dl>
+    </section>
+
+    <div id="status" role="status" aria-live="polite">
+      <p>Ready.</p>
+    </div>
+  </main>
+
+  <footer>
+    <h2>Format notes</h2>
+    <ul>
+      <li>An .a18 file starts with a 6-byte header: a 4-byte little-endian frame-data byte count, then a 2-byte little-endian bitrate.</li>
+      <li>After the header come 40-byte frames at 16 kbps, each 20 ms of audio.</li>
+    </ul>
+    <p>Codec: <a href="https://github.com/John-K/a1800_codec">John-K&rsquo;s a1800_codec</a>.</p>
+  </footer>
+</body>
+</html>
