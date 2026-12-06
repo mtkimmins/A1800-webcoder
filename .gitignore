@@ -1,0 +1,5 @@
+# Build output — generated, not committed. GitHub Actions builds it
+# for Pages; locally, run `wasm-pack build --target web --dev`
+# in a1800-wasm/ to regenerate it.
+a1800-wasm/pkg/
+a1800-wasm/target/
