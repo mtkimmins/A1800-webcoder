@@ -16,6 +16,12 @@
     dd { margin: 0; }
     #status { border: 1px solid #999; border-radius: 8px; padding: 1rem; margin-top: 1rem; }
     footer { margin-top: 1rem; font-size: 0.9rem; }
+    .state { font-weight: 600; display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.9rem; }
+    .state-empty { background: #eee; color: #444; }
+    .state-pending { background: #fff3cd; color: #664d03; }
+    .state-done { background: #d1e7dd; color: #0f5132; }
+    .state-error { background: #f8d7da; color: #842029; }
+    a[aria-disabled="true"] { opacity: 0.4; pointer-events: none; }
   </style>
 </head>
 <body>
@@ -29,6 +35,7 @@
     <div class="panels">
       <section aria-labelledby="encode-heading">
         <h2 id="encode-heading">Encode: WAV to A18</h2>
+        <p><span class="state state-empty" id="encode-state">No WAV uploaded yet.</span></p>
 
         <label for="wav-input">Choose a WAV file</label>
         <input type="file" id="wav-input" accept=".wav,audio/wav">
@@ -37,6 +44,7 @@
         <dl>
           <dt>Name</dt><dd id="wav-name">&mdash;</dd>
           <dt>Size</dt><dd id="wav-size">&mdash;</dd>
+          <dt>Uploaded</dt><dd id="wav-uploaded">&mdash;</dd>
           <dt>Sample rate</dt><dd id="wav-sample-rate">&mdash;</dd>
           <dt>Channels</dt><dd id="wav-channels">&mdash;</dd>
           <dt>Bit depth</dt><dd id="wav-bit-depth">&mdash;</dd>
@@ -56,13 +64,14 @@
           <dt>Size</dt><dd id="a18-output-size">&mdash;</dd>
           <dt>Frame count</dt><dd id="a18-output-frames">&mdash;</dd>
         </dl>
-        <a id="a18-download" href="#" download>Download .a18</a>
+        <a id="a18-download" aria-disabled="true" download>Download .a18</a>
         <br>
         <button type="button" id="roundtrip-button" disabled>Send this .a18 to decode</button>
       </section>
 
       <section aria-labelledby="decode-heading">
         <h2 id="decode-heading">Decode: A18 to WAV</h2>
+        <p><span class="state state-empty" id="decode-state">No .a18 uploaded yet.</span></p>
 
         <label for="a18-input">Choose an A18 file</label>
         <input type="file" id="a18-input" accept=".a18">
@@ -71,6 +80,7 @@
         <dl>
           <dt>Name</dt><dd id="a18-name">&mdash;</dd>
           <dt>Size</dt><dd id="a18-size">&mdash;</dd>
+          <dt>Uploaded</dt><dd id="a18-uploaded">&mdash;</dd>
           <dt>Header byte count</dt><dd id="a18-header-bytes">&mdash;</dd>
           <dt>Bitrate</dt><dd id="a18-bitrate">&mdash;</dd>
           <dt>Frame count</dt><dd id="a18-frames">&mdash;</dd>
@@ -88,13 +98,14 @@
         </dl>
         <audio id="decoded-audio" controls></audio>
         <br>
-        <a id="wav-download" href="#" download>Download .wav</a>
+        <a id="wav-download" aria-disabled="true" download>Download .wav</a>
       </section>
     </div>
 
     <section aria-labelledby="roundtrip-heading">
       <h2 id="roundtrip-heading">Roundtrip comparison</h2>
       <p>Original WAV versus the WAV decoded back from the encoded .a18.</p>
+      <p><span class="state state-empty" id="roundtrip-state">Roundtrip not run yet.</span></p>
 
       <h3>Original WAV</h3>
       <audio id="comparison-original-audio" controls></audio>

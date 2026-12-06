@@ -1,6 +1,11 @@
 // A1800 Webcoder — wires the wireframe (issue #1) up to John-K's
 // a1800_codec via WASM (a1800-wasm/pkg/a1800.js, built with wasm-pack).
 // Everything runs in the browser; no file is ever uploaded.
+//
+// State rule: each direction (encode / decode) has its own state badge,
+// and changing an upstream file wipes everything downstream of it —
+// outputs, downloads, players and comparison data — so stale audio can
+// never pass as a fresh conversion.
 
 import init, { encode_pcm, decode_a18 } from "./a1800-wasm/pkg/a1800.js";
 
@@ -19,6 +24,7 @@ let wavFile = null;
 let wavPcm = null; // Int16Array, 16 kHz mono
 let encodedA18 = null; // Uint8Array, full .a18 including header
 let a18FileBytes = null; // Uint8Array, full .a18 including header
+let a18Source = null; // "upload" | "roundtrip" | null
 let decodedWavUrl = null;
 let originalWavUrl = null;
 
@@ -39,12 +45,109 @@ function formatDuration(seconds) {
   return `${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+function formatTime(date) {
+  return date.toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
 function baseName(name) {
   return name.replace(/\.[^.]+$/, "");
 }
 
 function downloadUrl(blob, filename) {
   return URL.createObjectURL(blob);
+}
+
+// --- Per-direction state badges ---
+
+const STATE_CLASSES = {
+  empty: "state state-empty",
+  pending: "state state-pending",
+  done: "state state-done",
+  error: "state state-error",
+};
+
+function setPanelState(el, text, kind) {
+  el.textContent = text;
+  el.className = STATE_CLASSES[kind] || STATE_CLASSES.empty;
+}
+
+// --- Failsafe resets: wipe everything downstream of a changed upstream ---
+
+function resetComparisonDecoded() {
+  const comparisonDecoded = $("comparison-decoded-audio");
+  comparisonDecoded.removeAttribute("src");
+  comparisonDecoded.load();
+  $("comparison-decoded-name").textContent = "—";
+  $("comparison-decoded-size").textContent = "—";
+  setPanelState($("roundtrip-state"), "Roundtrip not run yet.", "empty");
+}
+
+function resetComparisonOriginal() {
+  if (originalWavUrl) {
+    URL.revokeObjectURL(originalWavUrl);
+    originalWavUrl = null;
+  }
+  const comparisonOriginal = $("comparison-original-audio");
+  comparisonOriginal.removeAttribute("src");
+  comparisonOriginal.load();
+  $("comparison-original-name").textContent = "—";
+  $("comparison-original-size").textContent = "—";
+}
+
+// Wipe the encoded output: the old .a18, its download, and the roundtrip.
+function resetEncodeOutput() {
+  encodedA18 = null;
+  $("a18-output-name").textContent = "—";
+  $("a18-output-size").textContent = "—";
+  $("a18-output-frames").textContent = "—";
+  const a18Download = $("a18-download");
+  a18Download.removeAttribute("href");
+  a18Download.setAttribute("aria-disabled", "true");
+  $("roundtrip-button").disabled = true;
+  setPanelState($("encode-state"), "WAV uploaded — not encoded yet.", "pending");
+  resetComparisonDecoded();
+}
+
+// Wipe the decoded output: the decoded .wav, its download and its players.
+function resetDecodeOutput() {
+  if (decodedWavUrl) {
+    URL.revokeObjectURL(decodedWavUrl);
+    decodedWavUrl = null;
+  }
+  $("wav-output-name").textContent = "—";
+  $("wav-output-size").textContent = "—";
+  $("wav-output-duration").textContent = "—";
+  const decodedAudio = $("decoded-audio");
+  decodedAudio.removeAttribute("src");
+  decodedAudio.load();
+  const wavDownload = $("wav-download");
+  wavDownload.removeAttribute("href");
+  wavDownload.setAttribute("aria-disabled", "true");
+  setPanelState($("decode-state"), ".a18 uploaded — not decoded yet.", "pending");
+  resetComparisonDecoded();
+}
+
+// Wipe the decode panel's input itself. Used only when that input came
+// from a roundtrip: the .a18 it held was built from an encoded output
+// that no longer exists, so the decode panel must not keep it.
+function resetDecodeInput() {
+  a18FileBytes = null;
+  a18Source = null;
+  $("a18-input").value = "";
+  $("a18-name").textContent = "—";
+  $("a18-size").textContent = "—";
+  $("a18-uploaded").textContent = "—";
+  $("a18-header-bytes").textContent = "—";
+  $("a18-bitrate").textContent = "—";
+  $("a18-frames").textContent = "—";
+  $("a18-duration").textContent = "—";
+  $("decode-button").disabled = true;
+  resetDecodeOutput();
+  setPanelState($("decode-state"), "No .a18 uploaded yet.", "empty");
 }
 
 // Build a 16 kHz mono 16-bit WAV file from Int16Array PCM samples.
@@ -107,10 +210,13 @@ function fillA18Details(header, fileName, fileSize) {
 }
 
 // Decode one .a18 byte stream to WAV and fill the decode panel.
-// Returns true on success.
+// Returns true on success. On failure the decoded outputs are wiped,
+// so no stale audio survives a bad file.
 function decodeA18Bytes(bytes, fileName) {
   const header = parseA18Header(bytes);
   if (!header) {
+    resetDecodeOutput();
+    setPanelState($("decode-state"), "Decode failed — invalid .a18 header.", "error");
     setStatus("That .a18 file does not have a valid 6-byte header.");
     return false;
   }
@@ -129,6 +235,8 @@ function decodeA18Bytes(bytes, fileName) {
 
   const pcmBytes = decode_a18(bytes);
   if (pcmBytes.length === 0) {
+    resetDecodeOutput();
+    setPanelState($("decode-state"), "Decode failed — data could not be decoded.", "error");
     setStatus("Decoding failed — the .a18 data could not be decoded.");
     return false;
   }
@@ -150,12 +258,21 @@ function decodeA18Bytes(bytes, fileName) {
   const wavDownload = $("wav-download");
   wavDownload.href = decodedWavUrl;
   wavDownload.download = `${baseName(fileName)}.wav`;
+  wavDownload.removeAttribute("aria-disabled");
+  setPanelState($("decode-state"), "Decoded — .wav ready.", "done");
 
   // Keep the roundtrip comparison's decoded player in step with the
   // decode panel: any successful decode updates it, not just roundtrips.
   $("comparison-decoded-audio").src = decodedWavUrl;
   $("comparison-decoded-name").textContent = `${baseName(fileName)}.wav`;
   $("comparison-decoded-size").textContent = formatBytes(wavBlob.size);
+  setPanelState(
+    $("roundtrip-state"),
+    a18Source === "roundtrip"
+      ? "Roundtrip complete — compare the original and decoded audio below."
+      : "Decoded audio is in the comparison below.",
+    "done",
+  );
 
   return true;
 }
@@ -167,19 +284,14 @@ $("wav-input").addEventListener("change", async () => {
   if (!file) return;
 
   wavFile = file;
-  encodedA18 = null;
-  $("roundtrip-button").disabled = true;
-
-  // A new original means the previous decoded comparison no longer
-  // matches it — clear it until the new WAV is encoded and decoded.
-  const comparisonDecoded = $("comparison-decoded-audio");
-  comparisonDecoded.removeAttribute("src");
-  comparisonDecoded.load();
-  $("comparison-decoded-name").textContent = "—";
-  $("comparison-decoded-size").textContent = "—";
+  // New upstream file: wipe the old encoded output, and if the decode
+  // panel was holding a roundtrip .a18 built from it, wipe that too.
+  resetEncodeOutput();
+  if (a18Source === "roundtrip") resetDecodeInput();
 
   $("wav-name").textContent = file.name;
   $("wav-size").textContent = formatBytes(file.size);
+  $("wav-uploaded").textContent = formatTime(new Date());
   setStatus(`Reading ${file.name}…`);
 
   try {
@@ -215,6 +327,7 @@ $("wav-input").addEventListener("change", async () => {
     $("wav-duration").textContent = formatDuration(length / SAMPLE_RATE);
     $("wav-validation").textContent = "";
     $("encode-button").disabled = !wasmReady;
+    setPanelState($("encode-state"), "WAV uploaded — ready to encode.", "pending");
 
     if (originalWavUrl) URL.revokeObjectURL(originalWavUrl);
     originalWavUrl = URL.createObjectURL(file);
@@ -229,8 +342,15 @@ $("wav-input").addEventListener("change", async () => {
     );
   } catch (error) {
     wavPcm = null;
+    resetEncodeOutput();
+    resetComparisonOriginal();
+    $("wav-sample-rate").textContent = "—";
+    $("wav-channels").textContent = "—";
+    $("wav-bit-depth").textContent = "—";
+    $("wav-duration").textContent = "—";
     $("wav-validation").textContent = "Could not decode that file as audio.";
     $("encode-button").disabled = true;
+    setPanelState($("encode-state"), "Upload failed — not a readable WAV.", "error");
     setStatus(`Could not decode ${file.name} as audio: ${error.message}`);
   }
 });
@@ -260,12 +380,16 @@ $("encode-button").addEventListener("click", () => {
     const a18Download = $("a18-download");
     a18Download.href = a18Url;
     a18Download.download = `${baseName(wavFile.name)}.a18`;
+    a18Download.removeAttribute("aria-disabled");
 
     $("roundtrip-button").disabled = false;
+    setPanelState($("encode-state"), "Encoded — .a18 ready.", "done");
     setStatus(
       `Encoded ${frameCount} frames (${formatBytes(a18.length)}). Download the .a18, or send it to decode for a roundtrip.`,
     );
   } catch (error) {
+    resetEncodeOutput();
+    setPanelState($("encode-state"), "Encoding failed.", "error");
     setStatus(`Encoding failed: ${error.message}`);
   }
 });
@@ -277,10 +401,16 @@ $("a18-input").addEventListener("change", async () => {
   if (!file) return;
 
   const bytes = new Uint8Array(await file.arrayBuffer());
+  // New upstream file: wipe the old decoded output first, so a failed
+  // or pending decode never leaves stale audio in place.
+  resetDecodeOutput();
   a18FileBytes = bytes;
+  a18Source = "upload";
+  $("a18-uploaded").textContent = formatTime(new Date());
 
   const header = parseA18Header(bytes);
   if (!header) {
+    setPanelState($("decode-state"), "Upload failed — invalid .a18 header.", "error");
     setStatus("That file does not look like a .a18 — its header is missing or invalid.");
     $("decode-button").disabled = true;
     return;
@@ -295,6 +425,7 @@ $("a18-input").addEventListener("change", async () => {
     }
     return;
   }
+  setPanelState($("decode-state"), ".a18 uploaded — waiting for the decoder.", "pending");
   setStatus("A18 ready, but the WASM decoder is still loading.");
 });
 
@@ -326,11 +457,9 @@ $("roundtrip-button").addEventListener("click", () => {
   }
 
   a18FileBytes = encodedA18;
+  a18Source = "roundtrip";
   const fileName = `${baseName(wavFile.name)}.a18`;
   if (decodeA18Bytes(encodedA18, fileName)) {
-    $("comparison-decoded-audio").src = decodedWavUrl;
-    $("comparison-decoded-name").textContent = `${baseName(wavFile.name)}.wav`;
-    $("comparison-decoded-size").textContent = $("wav-output-size").textContent;
     setStatus("Roundtrip done — compare the original and decoded audio below.");
   }
 });
@@ -343,7 +472,17 @@ try {
   wasmReady = true;
   setStatus("Ready. Choose a WAV to encode, or an .a18 to decode.");
   if (wavPcm) $("encode-button").disabled = false;
-  if (a18FileBytes) $("decode-button").disabled = false;
+  if (a18FileBytes) {
+    $("decode-button").disabled = false;
+    // An .a18 was uploaded while the decoder was still loading — decode
+    // it now so the players and badges catch up.
+    const pendingName = $("a18-name").textContent;
+    if (pendingName && pendingName !== "—") {
+      decodeA18Bytes(a18FileBytes, pendingName);
+    }
+  }
 } catch (error) {
+  setPanelState($("encode-state"), "WASM failed to load.", "error");
+  setPanelState($("decode-state"), "WASM failed to load.", "error");
   setStatus(`Could not load the WASM encoder: ${error.message}`);
 }
