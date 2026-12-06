@@ -151,6 +151,12 @@ function decodeA18Bytes(bytes, fileName) {
   wavDownload.href = decodedWavUrl;
   wavDownload.download = `${baseName(fileName)}.wav`;
 
+  // Keep the roundtrip comparison's decoded player in step with the
+  // decode panel: any successful decode updates it, not just roundtrips.
+  $("comparison-decoded-audio").src = decodedWavUrl;
+  $("comparison-decoded-name").textContent = `${baseName(fileName)}.wav`;
+  $("comparison-decoded-size").textContent = formatBytes(wavBlob.size);
+
   return true;
 }
 
@@ -163,6 +169,14 @@ $("wav-input").addEventListener("change", async () => {
   wavFile = file;
   encodedA18 = null;
   $("roundtrip-button").disabled = true;
+
+  // A new original means the previous decoded comparison no longer
+  // matches it — clear it until the new WAV is encoded and decoded.
+  const comparisonDecoded = $("comparison-decoded-audio");
+  comparisonDecoded.removeAttribute("src");
+  comparisonDecoded.load();
+  $("comparison-decoded-name").textContent = "—";
+  $("comparison-decoded-size").textContent = "—";
 
   $("wav-name").textContent = file.name;
   $("wav-size").textContent = formatBytes(file.size);
@@ -273,11 +287,15 @@ $("a18-input").addEventListener("change", async () => {
   }
   fillA18Details(header, file.name, file.size);
   $("decode-button").disabled = !wasmReady;
-  setStatus(
-    wasmReady
-      ? "A18 ready. Press Decode to make a .wav."
-      : "A18 ready, but the WASM decoder is still loading.",
-  );
+  if (wasmReady) {
+    // Re-uploading an .a18 updates the comparison's decoded player
+    // straight away — no need to press Decode first.
+    if (decodeA18Bytes(bytes, file.name)) {
+      setStatus("Decoded. Listen above, or download the .wav.");
+    }
+    return;
+  }
+  setStatus("A18 ready, but the WASM decoder is still loading.");
 });
 
 $("decode-button").addEventListener("click", () => {
