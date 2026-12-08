@@ -108,7 +108,7 @@ function resetEncodeOutput() {
   a18Download.removeAttribute("href");
   a18Download.setAttribute("aria-disabled", "true");
   $("roundtrip-button").disabled = true;
-  setPanelState($("encode-state"), "WAV uploaded — not encoded yet.", "pending");
+  setPanelState($("encode-state"), "Audio file uploaded — not encoded yet.", "pending");
   resetComparisonDecoded();
 }
 
@@ -327,7 +327,7 @@ $("wav-input").addEventListener("change", async () => {
     $("wav-duration").textContent = formatDuration(length / SAMPLE_RATE);
     $("wav-validation").textContent = "";
     $("encode-button").disabled = !wasmReady;
-    setPanelState($("encode-state"), "WAV uploaded — ready to encode.", "pending");
+    setPanelState($("encode-state"), "Audio file uploaded — ready to encode.", "pending");
 
     if (originalWavUrl) URL.revokeObjectURL(originalWavUrl);
     originalWavUrl = URL.createObjectURL(file);
@@ -337,8 +337,8 @@ $("wav-input").addEventListener("change", async () => {
 
     setStatus(
       wasmReady
-        ? "WAV ready. Press Encode to make a .a18."
-        : "WAV ready, but the WASM encoder is still loading.",
+        ? "Audio ready. Press Encode to make a .a18."
+        : "Audio ready, but the WASM encoder is still loading.",
     );
   } catch (error) {
     wavPcm = null;
@@ -350,7 +350,7 @@ $("wav-input").addEventListener("change", async () => {
     $("wav-duration").textContent = "—";
     $("wav-validation").textContent = "Could not decode that file as audio.";
     $("encode-button").disabled = true;
-    setPanelState($("encode-state"), "Upload failed — not a readable WAV.", "error");
+    setPanelState($("encode-state"), "Upload failed — not a readable audio file.", "error");
     setStatus(`Could not decode ${file.name} as audio: ${error.message}`);
   }
 });
@@ -361,7 +361,7 @@ $("encode-button").addEventListener("click", () => {
     return;
   }
   if (!wavPcm || wavPcm.length < FRAME_SAMPLES) {
-    setStatus("Choose a WAV file first — it needs at least one 20 ms frame.");
+    setStatus("Choose an audio file first — it needs at least one 20 ms frame.");
     return;
   }
 
@@ -452,7 +452,7 @@ $("roundtrip-button").addEventListener("click", () => {
     return;
   }
   if (!encodedA18) {
-    setStatus("Encode a WAV first — there is no .a18 to send to decode yet.");
+    setStatus("Encode an audio file first — there is no .a18 to send to decode yet.");
     return;
   }
 
@@ -470,7 +470,7 @@ setStatus("Loading WASM encoder…");
 try {
   await init();
   wasmReady = true;
-  setStatus("Ready. Choose a WAV to encode, or an .a18 to decode.");
+  setStatus("Ready. Choose an audio file to encode, or an .a18 to decode.");
   if (wavPcm) $("encode-button").disabled = false;
   if (a18FileBytes) {
     $("decode-button").disabled = false;
